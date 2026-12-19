@@ -1,12 +1,12 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=frp
-PKG_VERSION:=0.71.1
+PKG_VERSION:=0.72.1-cn
 PKG_RELEASE:=2
 
 PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.gz
-PKG_SOURCE_URL:=https://codeload.github.com/fatedier/frp/tar.gz/v$(PKG_VERSION)?
-PKG_HASH:=079f5fdebfbf8b8fa42c8b03245d169a7b5298697d754d7345ea25f09e496722
+PKG_SOURCE_URL:=https://codeload.github.com/yangchlin/frp/tar.gz/v$(PKG_VERSION)?
+PKG_HASH:=fb812aa648dd55772f4e0f79e28e27fde7b8b9e60d24a35cf3a187c43d293932
 
 PKG_MAINTAINER:=Alexandru Ardelean <ardeleanalex@gmail.com>
 PKG_LICENSE:=Apache-2.0
@@ -55,7 +55,7 @@ define Package/frp/template
     CATEGORY:=Network
     SUBMENU:=Web Servers/Proxies
     TITLE:=$(1) - fast reverse proxy $(2)
-    URL:=https://github.com/fatedier/frp
+    URL:=https://github.com/yangchlin/frp
     DEPENDS:=$(GO_ARCH_DEPENDS)
   endef
 
