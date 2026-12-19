@@ -66,6 +66,52 @@ _emit_domains() {
 	printf '%s = [ %s ]\n' "$1" "$out"
 }
 
+_HEADER_PREFIX=
+_HEADER_HAS_LIST=0
+
+_emit_header_item() {
+	local line="$1"
+	local key value
+
+	_HEADER_HAS_LIST=1
+
+	case "$line" in
+		*=*)
+			key="${line%%=*}"
+			value="${line#*=}"
+		;;
+		*)
+			return 0
+		;;
+	esac
+
+	key="$(printf '%s' "$key" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
+	value="$(printf '%s' "$value" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
+
+	[ -n "$key" ] || return 0
+
+	printf '%s.%s = %s\n' "$_HEADER_PREFIX" "$(_toml_str "$key")" "$(_toml_str "$value")"
+}
+
+_emit_kv_list() {
+	local section="$1"
+	local option="$2"
+	local prefix="$3"
+	local scalar
+
+	_HEADER_PREFIX="$prefix"
+	_HEADER_HAS_LIST=0
+
+	config_list_foreach "$section" "$option" _emit_header_item
+
+	if [ "$_HEADER_HAS_LIST" = "0" ]; then
+		config_get scalar "$section" "$option"
+		[ -n "$scalar" ] && _emit_header_item "$scalar"
+	fi
+
+	return 0
+}
+
 _emit_common() {
 	local loglevel server_addr server_port token user protocol wire_protocol
 	local tls_enable tls_cert_file tls_key_file tls_ca_file tls_server_name
@@ -131,6 +177,9 @@ _emit_proxy() {
 	local enabled name local_ip local_port remote_port service_type
 	local subdomain custom_domains secret_key use_enc use_comp
 	local plugin plugin_crt plugin_key
+	local plugin_http_user plugin_http_passwd plugin_user plugin_passwd
+	local plugin_unix_path plugin_local_path plugin_strip_prefix
+	local plugin_host_header_rewrite
 
 	config_get_bool enabled "$section" enabled 1
 	[ "$enabled" -eq 1 ] || return 0
@@ -150,6 +199,14 @@ _emit_proxy() {
 	config_get plugin "$section" plugin
 	config_get plugin_crt "$section" plugin_crt_path
 	config_get plugin_key "$section" plugin_key_path
+	config_get plugin_http_user "$section" plugin_http_user
+	config_get plugin_http_passwd "$section" plugin_http_passwd
+	config_get plugin_user "$section" plugin_user
+	config_get plugin_passwd "$section" plugin_passwd
+	config_get plugin_unix_path "$section" plugin_unix_path
+	config_get plugin_local_path "$section" plugin_local_path
+	config_get plugin_strip_prefix "$section" plugin_strip_prefix
+	config_get plugin_host_header_rewrite "$section" plugin_host_header_rewrite
 
 	printf '\n[[proxies]]\n'
 	printf 'name = %s\n' "$(_toml_str "$name")"
@@ -164,10 +221,45 @@ _emit_proxy() {
 	[ "$use_enc" -eq 1 ] && printf 'transport.useEncryption = true\n'
 	[ "$use_comp" -eq 1 ] && printf 'transport.useCompression = true\n'
 
-	if [ "$plugin" = "https2http" ]; then
-		printf 'plugin.type = "https2http"\n'
-		_emit_str plugin.crtPath "$plugin_crt"
-		_emit_str plugin.keyPath "$plugin_key"
+	if [ -n "$plugin" ]; then
+		printf 'plugin.type = %s\n' "$(_toml_str "$plugin")"
+
+		case "$plugin" in
+			http_proxy)
+				_emit_str plugin.httpUser "$plugin_http_user"
+				_emit_str plugin.httpPassword "$plugin_http_passwd"
+			;;
+			socks5)
+				_emit_str plugin.username "$plugin_user"
+				_emit_str plugin.password "$plugin_passwd"
+			;;
+			unix_domain_socket)
+				_emit_str plugin.unixPath "$plugin_unix_path"
+			;;
+			static_file)
+				_emit_str plugin.localPath "$plugin_local_path"
+				_emit_str plugin.stripPrefix "$plugin_strip_prefix"
+				_emit_str plugin.httpUser "$plugin_http_user"
+				_emit_str plugin.httpPassword "$plugin_http_passwd"
+			;;
+			https2http|https2https)
+				_emit_str plugin.crtPath "$plugin_crt"
+				_emit_str plugin.keyPath "$plugin_key"
+				_emit_str plugin.hostHeaderRewrite "$plugin_host_header_rewrite"
+				_emit_kv_list "$section" plugin_request_headers plugin.requestHeaders.set
+			;;
+			http2https)
+				_emit_str plugin.hostHeaderRewrite "$plugin_host_header_rewrite"
+				_emit_kv_list "$section" plugin_request_headers plugin.requestHeaders.set
+			;;
+			http2http)
+				_emit_kv_list "$section" plugin_request_headers plugin.requestHeaders.set
+			;;
+			tls2raw)
+				_emit_str plugin.crtPath "$plugin_crt"
+				_emit_str plugin.keyPath "$plugin_key"
+			;;
+		esac
 	fi
 
 	return 0
