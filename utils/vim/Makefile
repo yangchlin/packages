@@ -16,7 +16,7 @@ PKG_SOURCE_URL:=https://github.com/vim/vim.git
 PKG_SOURCE_VERSION=v$(PKG_VERSION)
 PKG_MIRROR_HASH:=e42ba0798c07030376bb39a446badd3f937d41382e29582b39ee57c7c6cf1be5
 
-PKG_MAINTAINER:=
+PKG_MAINTAINER:=Alexandru Ardelean <ardeleanalex@gmail.com>
 PKG_LICENSE:=Vim
 PKG_LICENSE_FILES:=LICENSE
 PKG_CPE_ID:=cpe:/a:vim:vim

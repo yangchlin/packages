@@ -13,7 +13,7 @@ PKG_VERSION:=7.3.0.2026111400
 PKG_RELEASE:=1
 
 PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.gz
-PKG_SOURCE_URL= \
+PKG_SOURCE_URL:= \
 	https://build.openvpn.net/downloads/releases \
 	https://swupdate.openvpn.net/community/releases
 PKG_HASH:=8e7e719d7f24c841722420133a218ab763250a8cc24945159c67f58d8b4afb67

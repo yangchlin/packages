@@ -60,7 +60,7 @@ endef
 # bash_cv_job_control_missing: Job control is needed for bash to be used as the
 # default shell
 #
-# bash_cv_sys_named_pipes: Required for process substituion
+# bash_cv_sys_named_pipes: Required for process substitution
 CONFIGURE_VARS += \
 	CFLAGS_FOR_BUILD="-std=gnu17" \
 	ac_cv_rl_prefix="$(STAGING_DIR)/usr" \

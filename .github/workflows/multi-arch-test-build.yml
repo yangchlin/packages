@@ -3,7 +3,7 @@ name: Test Build
 on:
   push:
     branches:
-      - openwrt-25.12
+      - master
   pull_request:
 
 permissions:

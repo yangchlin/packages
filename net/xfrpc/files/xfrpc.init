@@ -1,171 +1,210 @@
 #!/bin/sh /etc/rc.common
 # Copyright (C) 2022 Dengfeng Liu <liudf0716@gmail.com>
-#
-# This is free software, licensed under the GNU General Public License v3.
-# See /LICENSE for more information.
-#
+# SPDX-License-Identifier: GPL-3.0-only
 
 START=99
 USE_PROCD=1
 
 NAME=xfrpc
 PROG=/usr/bin/$NAME
+CONF_FILE=/var/etc/$NAME.toml
 
-
-handle_xfrpc() {
-    local section="$1"
-    local config="$2"
-
-    case "$section" in
-        common)
-            uci_validate_section xfrpc xfrpc common \
-                'server_addr:host' \
-                'server_port:uinteger' \
-                'token:string:'
-            ;;
-    esac
-
-    # Write the validated settings to the config file
-    echo "[${section}]" >> "$config"
-    [ -z "$server_addr" ] || echo "server_addr = $server_addr" >> "$config"
-    [ -z "$server_port" ] || echo "server_port = $server_port" >> "$config"
-    [ -z "$token" ] || echo "token = $token" >> "$config"
+_toml_escape() {
+	printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g'
 }
 
-handle_tcp() {
-	local section="$1"
-	local config="$2"
+_toml_str() {
+	printf '"%s"' "$(_toml_escape "$1")"
+}
 
-	uci_validate_section xfrpc tcp $section \
-		'enabled:bool:1' \
-		'service_type:string' \
-		'local_ip:host' \
-		'local_port:uinteger' \
-		'remote_port:uinteger' \
-		'start_time:string' \
-		'end_time:string'
-	
-	# if enabled is 0, then return
-	[ $enabled = 0 ] && return
+# key value
+_emit_str() {
+	[ -n "$2" ] || return 0
+	printf '%s = %s\n' "$1" "$(_toml_str "$2")"
+}
 
-	# Validate service_type if provided
-	if [ -n "$service_type" ]; then
-		case "$service_type" in
-			ssh|mstsc|rdp|vnc|telnet)
-				# Valid service type
-				;;
-			*)
-				echo "Error: Invalid service_type '$service_type'. Must be one of: ssh, mstsc, rdp, vnc, telnet"
-				return 1
-				;;
-		esac
+# key value (0/1/true/false/yes/no)
+_emit_bool() {
+	[ -n "$2" ] || return 0
+
+	case "$2" in
+		1|true|yes|on|enabled) printf '%s = true\n' "$1" ;;
+		*) printf '%s = false\n' "$1" ;;
+	esac
+}
+
+# key value
+_emit_int() {
+	case "$2" in
+		'')
+			return 0
+		;;
+		*[!0-9]*)
+			echo "xfrpc: invalid integer for $1: $2" >&2
+			return 1
+		;;
+	esac
+
+	printf '%s = %s\n' "$1" "$2"
+}
+
+# key value -> key = [ "a", "b" ]
+_emit_domains() {
+	local out="" item
+
+	[ -n "$2" ] || return 0
+
+	while IFS= read -r item; do
+		item="$(printf '%s' "$item" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
+		[ -n "$item" ] || continue
+		out="${out:+$out, }$(_toml_str "$item")"
+	done <<-EOF
+	$(printf '%s' "$2" | tr ',' '\n')
+	EOF
+
+	[ -n "$out" ] || return 0
+	printf '%s = [ %s ]\n' "$1" "$out"
+}
+
+_emit_common() {
+	local loglevel server_addr server_port token user protocol wire_protocol
+	local tls_enable tls_cert_file tls_key_file tls_ca_file tls_server_name
+	local auth_method oidc_client_id oidc_client_secret oidc_audience oidc_scope
+	local oidc_token_endpoint_url oidc_trusted_ca_file oidc_insecure_skip_verify
+
+	config_get loglevel common loglevel 7
+	config_get server_addr common server_addr
+	config_get server_port common server_port 7000
+	config_get token common token
+	config_get user common user
+	config_get protocol common protocol
+	config_get wire_protocol common wire_protocol
+	config_get_bool tls_enable common tls_enable 0
+	config_get tls_cert_file common tls_cert_file
+	config_get tls_key_file common tls_key_file
+	config_get tls_ca_file common tls_trusted_ca_file
+	config_get tls_server_name common tls_server_name
+	config_get auth_method common auth_method
+	config_get oidc_client_id common oidc_client_id
+	config_get oidc_client_secret common oidc_client_secret
+	config_get oidc_audience common oidc_audience
+	config_get oidc_scope common oidc_scope
+	config_get oidc_token_endpoint_url common oidc_token_endpoint_url
+	config_get oidc_trusted_ca_file common oidc_trusted_ca_file
+	config_get_bool oidc_insecure_skip_verify common oidc_insecure_skip_verify 0
+
+	[ -n "$auth_method" ] || auth_method="token"
+
+	printf '# Generated from /etc/config/%s, do not edit\n\n' "$NAME"
+	printf 'serverAddr = %s\n' "$(_toml_str "$server_addr")"
+	printf 'serverPort = %s\n' "$server_port"
+	_emit_str user "$user"
+	printf 'auth.method = %s\n' "$(_toml_str "$auth_method")"
+
+	if [ "$auth_method" = "oidc" ]; then
+		_emit_str auth.oidc.clientID "$oidc_client_id"
+		_emit_str auth.oidc.clientSecret "$oidc_client_secret"
+		_emit_str auth.oidc.audience "$oidc_audience"
+		_emit_str auth.oidc.scope "$oidc_scope"
+		_emit_str auth.oidc.tokenEndpointURL "$oidc_token_endpoint_url"
+		_emit_str auth.oidc.trustedCaFile "$oidc_trusted_ca_file"
+		[ "$oidc_insecure_skip_verify" -eq 1 ] && printf 'auth.oidc.insecureSkipVerify = true\n'
+	else
+		_emit_str auth.token "$token"
 	fi
 
-	# Write the validated settings to the config file
-	echo "[${section}]" >> "$config"
-	echo "type = tcp" >> "$config"
-	[ -z "$service_type" ] || echo "service_type = $service_type" >> "$config"
-	[ -z "$local_ip" ] || echo "local_ip = $local_ip" >> "$config"
-	[ -z "$local_port" ] || echo "local_port = $local_port" >> "$config"
-	[ -z "$remote_port" ] || echo "remote_port = $remote_port" >> "$config"
-	[ -z "$start_time" ] || echo "start_time = $start_time" >> "$config"
-	[ -z "$end_time" ] || echo "end_time = $end_time" >> "$config"
+	_emit_str transport.protocol "$protocol"
+	_emit_str transport.wireProtocol "$wire_protocol"
+
+	[ "$tls_enable" -eq 1 ] && printf 'transport.tls.enable = true\n'
+	_emit_str transport.tls.certFile "$tls_cert_file"
+	_emit_str transport.tls.keyFile "$tls_key_file"
+	_emit_str transport.tls.trustedCaFile "$tls_ca_file"
+	_emit_str transport.tls.serverName "$tls_server_name"
+
+	return 0
 }
 
-handle_http() {
+_emit_proxy() {
 	local section="$1"
-	local config="$2"
+	local type="$2"
+	local enabled name local_ip local_port remote_port service_type
+	local subdomain custom_domains secret_key use_enc use_comp
+	local plugin plugin_crt plugin_key
 
-	uci_validate_section xfrpc http $section \
-		'enabled:bool:1' \
-		'local_ip:host' \
-		'local_port:uinteger' \
-		'custom_domains:string' \
-		'subdomain:string' \
-		'start_time:string' \
-		'end_time:string'
+	config_get_bool enabled "$section" enabled 1
+	[ "$enabled" -eq 1 ] || return 0
 
-	# if enabled is 0, then return
-	[ $enabled = 0 ] && return
+	config_get name "$section" name
+	[ -n "$name" ] || name="$section"
 
-	# Write the validated settings to the config file
-	echo "[${section}]" >> "$config"
-	echo "type = http" >> "$config"
-	echo "service_type = http" >> "$config"
-	[ -z "$local_ip" ] || echo "local_ip = $local_ip" >> "$config"
-	[ -z "$local_port" ] || echo "local_port = $local_port" >> "$config"
-	[ -z "$custom_domains" ] || echo "custom_domains = $custom_domains" >> "$config"
-	[ -z "$subdomain" ] || echo "subdomain = $subdomain" >> "$config"
-	[ -z "$start_time" ] || echo "start_time = $start_time" >> "$config"
-	[ -z "$end_time" ] || echo "end_time = $end_time" >> "$config"
+	config_get local_ip "$section" local_ip
+	config_get local_port "$section" local_port
+	config_get remote_port "$section" remote_port
+	config_get service_type "$section" service_type
+	config_get subdomain "$section" subdomain
+	config_get custom_domains "$section" custom_domains
+	config_get secret_key "$section" secret_key
+	config_get_bool use_enc "$section" use_encryption 0
+	config_get_bool use_comp "$section" use_compression 0
+	config_get plugin "$section" plugin
+	config_get plugin_crt "$section" plugin_crt_path
+	config_get plugin_key "$section" plugin_key_path
+
+	printf '\n[[proxies]]\n'
+	printf 'name = %s\n' "$(_toml_str "$name")"
+	printf 'type = %s\n' "$(_toml_str "$type")"
+	_emit_str localIP "$local_ip"
+	_emit_int localPort "$local_port"
+	_emit_int remotePort "$remote_port"
+	_emit_str serviceType "$service_type"
+	_emit_str subdomain "$subdomain"
+	_emit_domains customDomains "$custom_domains"
+	_emit_str secretKey "$secret_key"
+	[ "$use_enc" -eq 1 ] && printf 'transport.useEncryption = true\n'
+	[ "$use_comp" -eq 1 ] && printf 'transport.useCompression = true\n'
+
+	if [ "$plugin" = "https2http" ]; then
+		printf 'plugin.type = "https2http"\n'
+		_emit_str plugin.crtPath "$plugin_crt"
+		_emit_str plugin.keyPath "$plugin_key"
+	fi
+
+	return 0
 }
 
-handle_https() {
+_emit_visitor() {
 	local section="$1"
-	local config="$2"
+	local type="$2"
+	local enabled name server_name secret_key bind_addr bind_port fallback_to
+	local use_enc use_comp
 
-	uci_validate_section xfrpc https $section \
-		'enabled:bool:1' \
-		'local_ip:host' \
-		'local_port:uinteger' \
-		'custom_domains:string' \
-		'subdomain:string' \
-		'start_time:string' \
-		'end_time:string'
-	
-	# if enabled is 0, then return
-	[ $enabled = 0 ] && return
+	config_get_bool enabled "$section" enabled 1
+	[ "$enabled" -eq 1 ] || return 0
 
-	# Write the validated settings to the config file
-	echo "[${section}]" >> "$config"
-	echo "type = https" >> "$config"
-	echo "service_type = https" >> "$config"
-	[ -z "$local_ip" ] || echo "local_ip = $local_ip" >> "$config"
-	[ -z "$local_port" ] || echo "local_port = $local_port" >> "$config"
-	[ -z "$custom_domains" ] || echo "custom_domains = $custom_domains" >> "$config"
-	[ -z "$subdomain" ] || echo "subdomain = $subdomain" >> "$config"
-	[ -z "$start_time" ] || echo "start_time = $start_time" >> "$config"
-	[ -z "$end_time" ] || echo "end_time = $end_time" >> "$config"
-}
+	config_get name "$section" name
+	[ -n "$name" ] || name="$section"
 
-handle_socks5() {
-	local section="$1"
-	local config="$2"
+	config_get server_name "$section" server_name
+	config_get secret_key "$section" secret_key
+	config_get bind_addr "$section" bind_addr
+	config_get bind_port "$section" bind_port
+	config_get fallback_to "$section" fallback_to
+	config_get_bool use_enc "$section" use_encryption 0
+	config_get_bool use_comp "$section" use_compression 0
 
-	uci_validate_section xfrpc socks5 $section \
-		'enabled:bool:1' \
-		'remote_port:uinteger' \
-		'start_time:string' \
-		'end_time:string'
+	printf '\n[[visitors]]\n'
+	printf 'name = %s\n' "$(_toml_str "$name")"
+	printf 'type = %s\n' "$(_toml_str "$type")"
+	_emit_str serverName "$server_name"
+	_emit_str secretKey "$secret_key"
+	_emit_str bindAddr "$bind_addr"
+	_emit_int bindPort "$bind_port"
+	_emit_str fallbackTo "$fallback_to"
+	[ "$use_enc" -eq 1 ] && printf 'transport.useEncryption = true\n'
+	[ "$use_comp" -eq 1 ] && printf 'transport.useCompression = true\n'
 
-	# if enabled is 0, then return
-	[ $enabled = 0 ] && return
-
-	# Write the validated settings to the config file
-	echo "[${section}]" >> "$config"
-	echo "type = socks5" >> "$config"
-	[ -z "$remote_port" ] || echo "remote_port = $remote_port" >> "$config"
-	[ -z "$start_time" ] || echo "start_time = $start_time" >> "$config"
-	[ -z "$end_time" ] || echo "end_time = $end_time" >> "$config"
-}
-
-handle_iod() {
-	local section="$1"
-	local config="$2"
-
-	uci_validate_section xfrpc iod $section \
-		'enabled:bool:1' \
-		'local_port:uinteger' \
-		'remote_port:uinteger' 
-
-	# if enabled is 0, then return
-	[ $enabled = 0 ] && return
-
-	# Write the validated settings to the config file
-	echo "[${section}]" >> "$config"
-	echo "type = iod" >> "$config"
-	[ -z "$local_port" ] || echo "local_port = $local_port" >> "$config"
-	[ -z "$remote_port" ] || echo "remote_port = $remote_port" >> "$config"
+	return 0
 }
 
 service_triggers() {
@@ -174,31 +213,47 @@ service_triggers() {
 }
 
 start_service() {
-	local conf_file="/var/etc/$NAME.ini"
+	local enabled loglevel
 
-	> "$conf_file"
 	config_load "$NAME"
+	config_get_bool enabled common enabled 0
+	config_get loglevel common loglevel 7
 
-	uci_validate_section xfrpc xfrpc common \
-			'enabled:bool:0' \
-			'loglevel:uinteger:0'
-
-	if [ $enabled = 0 ]; then
+	if [ "$enabled" -eq 0 ]; then
 		echo "xfrpc service disabled"
-		return
+		return 0
 	fi
 
-	config_foreach handle_xfrpc xfrpc "$conf_file"
-	config_foreach handle_tcp tcp "$conf_file"
-	config_foreach handle_http http "$conf_file"
-	config_foreach handle_https https "$conf_file"
-	config_foreach handle_socks5 socks5 "$conf_file"
-	config_foreach handle_iod iod "$conf_file"
+	mkdir -p /var/etc
+	umask 077
+	: > "$CONF_FILE" || {
+		echo "xfrpc: cannot create $CONF_FILE" >&2
+		return 1
+	}
+
+	{
+		_emit_common
+		config_foreach _emit_proxy tcp tcp
+		config_foreach _emit_proxy udp udp
+		config_foreach _emit_proxy http http
+		config_foreach _emit_proxy https https
+		config_foreach _emit_proxy socks5 socks5
+		config_foreach _emit_proxy stcp stcp
+		config_foreach _emit_proxy xtcp xtcp
+		config_foreach _emit_proxy sudp sudp
+		config_foreach _emit_visitor stcp_visitor stcp
+		config_foreach _emit_visitor xtcp_visitor xtcp
+		config_foreach _emit_visitor sudp_visitor sudp
+	} >> "$CONF_FILE"
+
+	chmod 600 "$CONF_FILE"
 
 	procd_open_instance
-	procd_set_param command "$PROG" -c "$conf_file" -s -f -d $loglevel
-	procd_set_param file "$conf_file"
+	procd_set_param command "$PROG" -c "$CONF_FILE" -s -f -d "$loglevel"
+	procd_set_param file "$CONF_FILE"
 	procd_set_param respawn
+	procd_set_param stdout 1
+	procd_set_param stderr 1
 	procd_close_instance
 }
 

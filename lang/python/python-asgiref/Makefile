@@ -1,11 +1,11 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=python-asgiref
-PKG_VERSION:=3.11.1
+PKG_VERSION:=3.13.0
 PKG_RELEASE:=1
 
 PYPI_NAME:=asgiref
-PKG_HASH:=5f184dc43b7e763efe848065441eac62229c9f7b0475f41f80e207a114eda4ce
+PKG_HASH:=034cc8cbf72d00553b4be256703ac545120b4e50af13b49dec99da899aeeecb4
 
 PKG_BUILD_DEPENDS:=python-setuptools/host
 

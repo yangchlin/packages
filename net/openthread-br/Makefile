@@ -4,13 +4,13 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=openthread-br
-PKG_VERSION:=2026.10.0
+PKG_VERSION:=2026.12.0
 PKG_SOURCE_VERSION:=v$(PKG_VERSION)
 PKG_RELEASE:=1
 
 PKG_SOURCE_PROTO:=git
 PKG_SOURCE_URL=https://github.com/openthread/ot-br-posix.git
-PKG_MIRROR_HASH:=6f6d065f304e9a30de85c012cc0e075ec542183c4713b677d43b393c74e01693
+PKG_MIRROR_HASH:=80d96f403f96171ede4ad1eec3a8c3698d37a4cf16380acc8d6b57455175c921
 
 PKG_MAINTAINER:=Stijn Tintel <stijn@linux-ipv6.be>
 PKG_LICENSE:=BSD-3-Clause
@@ -24,12 +24,15 @@ define Package/openthread-br
   SECTION:=net
   TITLE:=OpenThread Border Router
   DEPENDS:= \
+	+kmod-nft-core \
 	+kmod-tun \
 	+libblobmsg-json \
 	+libjson-c \
 	+cJSON \
+	+libmnl \
 	+libncurses \
 	+libnetfilter-queue \
+	+libnftnl \
 	+libreadline \
 	+libstdcpp \
 	+libubox \
@@ -55,6 +58,7 @@ CMAKE_OPTIONS += \
 	-DOTBR_BORDER_ROUTING=ON \
 	-DOTBR_MDNS=openthread \
 	-DOTBR_NAT64=OFF \
+	-DOTBR_NFTABLES=ON \
 	-DOTBR_OPENWRT=ON \
 	-DOTBR_PRODUCT_NAME=BorderRouter \
 	-DOTBR_REST=ON \
@@ -69,9 +73,12 @@ define Package/openthread-br/install
 	$(INSTALL_DIR) \
 		$(1)/etc/init.d \
 		$(1)/lib/netifd/proto \
-		$(1)/usr/sbin
+		$(1)/usr/sbin \
+		$(1)/usr/share/otbr
 	$(INSTALL_BIN) ./files/openthread-proto.sh $(1)/lib/netifd/proto/openthread.sh
 	$(INSTALL_BIN) $(PKG_INSTALL_DIR)/usr/sbin/* $(1)/usr/sbin
+	$(INSTALL_DATA) $(PKG_INSTALL_DIR)/usr/share/otbr/nftables-backend \
+		$(1)/usr/share/otbr
 endef
 
 

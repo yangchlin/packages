@@ -19,6 +19,7 @@ PKG_MAINTAINER:=Jo-Philipp Wich <jo@mein.io>
 
 PKG_LICENSE:=GPL-2.0-or-later
 PKG_LICENSE_FILES:=COPYING COPYRIGHT
+PKG_CPE_ID:=cpe:/a:rrdtool_project:rrdtool
 
 PKG_FIXUP:=autoreconf
 PKG_CHECK_FORMAT_SECURITY:=0
@@ -27,7 +28,7 @@ include $(INCLUDE_DIR)/package.mk
 
 define Package/rrdtool1/Default
   TITLE:=Round Robin Database (RRD)
-  URL:=http://oss.oetiker.ch/rrdtool/
+  URL:=https://oss.oetiker.ch/rrdtool/
 endef
 
 define Package/rrdtool1/description/Default
