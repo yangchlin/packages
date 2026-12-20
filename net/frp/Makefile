@@ -3,8 +3,8 @@ include $(TOPDIR)/rules.mk
 PKG_NAME:=frp
 PKG_VERSION:=0.72.1
 PKG_RELEASE:=2
-# apk rejects '-' in package versions; keep the fork tag separate and inject it
-# into the binary version below.
+# apk rejects '-' in package versions; keep the fork source tag separate and
+# report the clean version (PKG_VERSION) in the binary/dashboard.
 FRP_SOURCE_VERSION:=0.72.1-cn
 
 PKG_SOURCE:=$(PKG_NAME)-$(FRP_SOURCE_VERSION).tar.gz
@@ -23,7 +23,7 @@ PKG_BUILD_FLAGS:=no-mips16
 GO_PKG:=github.com/fatedier/frp
 GO_PKG_BUILD_PKG:=github.com/fatedier/frp/cmd/...
 GO_PKG_LDFLAGS:=-s -w
-GO_PKG_LDFLAGS_X:=github.com/fatedier/frp/pkg/util/version.version=$(FRP_SOURCE_VERSION)
+GO_PKG_LDFLAGS_X:=github.com/fatedier/frp/pkg/util/version.version=$(PKG_VERSION)
 
 include $(INCLUDE_DIR)/package.mk
 include ../../lang/golang/golang-package.mk
