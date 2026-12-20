@@ -1,12 +1,16 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=frp
-PKG_VERSION:=0.72.1-cn
+PKG_VERSION:=0.72.1
 PKG_RELEASE:=2
+# apk rejects '-' in package versions; keep the fork tag separate and inject it
+# into the binary version below.
+FRP_SOURCE_VERSION:=0.72.1-cn
 
-PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.gz
-PKG_SOURCE_URL:=https://codeload.github.com/yangchlin/frp/tar.gz/v$(PKG_VERSION)?
+PKG_SOURCE:=$(PKG_NAME)-$(FRP_SOURCE_VERSION).tar.gz
+PKG_SOURCE_URL:=https://codeload.github.com/yangchlin/frp/tar.gz/v$(FRP_SOURCE_VERSION)?
 PKG_HASH:=fb812aa648dd55772f4e0f79e28e27fde7b8b9e60d24a35cf3a187c43d293932
+PKG_BUILD_DIR:=$(BUILD_DIR)/$(PKG_NAME)-$(FRP_SOURCE_VERSION)
 
 PKG_MAINTAINER:=Alexandru Ardelean <ardeleanalex@gmail.com>
 PKG_LICENSE:=Apache-2.0
@@ -19,7 +23,7 @@ PKG_BUILD_FLAGS:=no-mips16
 GO_PKG:=github.com/fatedier/frp
 GO_PKG_BUILD_PKG:=github.com/fatedier/frp/cmd/...
 GO_PKG_LDFLAGS:=-s -w
-GO_PKG_LDFLAGS_X:=github.com/fatedier/frp/pkg/util/version.version=$(PKG_VERSION)
+GO_PKG_LDFLAGS_X:=github.com/fatedier/frp/pkg/util/version.version=$(FRP_SOURCE_VERSION)
 
 include $(INCLUDE_DIR)/package.mk
 include ../../lang/golang/golang-package.mk
